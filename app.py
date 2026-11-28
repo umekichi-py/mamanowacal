@@ -12,6 +12,13 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.enums import TA_LEFT
 import io
+from dotenv import load_dotenv
+
+#環境変数読み込み
+load_dotenv(
+    os.path.join(os.path.dirname(__file__), ".env"),
+    override=False
+)
 from user_repository import UserRepository
 from calendar_repository import CalendarRepository
 
@@ -686,6 +693,21 @@ def export_calendar_pdf():
     filename = f"calendar_{mode}_{year}_{month}.pdf"
     return send_file(buffer, as_attachment=True, download_name=filename, mimetype='application/pdf')
 
+# シフト管理画面（管理者専用）
+@app.route("/shift", methods=["GET"])
+def shift_page():
+
+    # ログイン確認
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    # 管理者権限の確認
+    if session.get("role") != "admin":
+        flash("シフト管理画面は管理者のみ利用できます。", "warning")
+        return redirect(url_for("home"))
+
+    # シフト管理画面を表示
+    return render_template("shift.html")
 
 #トップページ
 @app.route("/")

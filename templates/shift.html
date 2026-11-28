@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1.0.2/css/bulma.min.css">
+        
+        <title>シフト管理画面</title>
+
+        <style>
+            html, body {
+                margin: 0;
+                width: 100%;
+                min-width: 0;
+                box-sizing: border-box;
+            }
+
+            body {
+                padding: 20px;
+            }
+
+            .shift-container {
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                padding-bottom: 10px;
+                overflow-x: scroll;
+                display: block;
+                margin-top: 16px;
+                box-sizing: border-box;
+            }
+
+            .shift-table {
+                width: max(100%, 1260px);
+                min-width: 1260px;
+                max-width: none;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+
+            .shift-table th,
+            .shift-table td {
+                border: 1px solid #ddd;
+                padding: 8px;
+                text-align: center;
+            }
+
+            .staff-name {
+                width: 120px;
+                min-width: 120px;
+                background: #f5f5f5;
+            }
+
+            .timeline {
+                position:relative;
+                height: 42px;
+                width: 100%;
+                min-width: 0;
+
+                background-image:
+                    repeating-linear-gradient(
+                        to right,
+                        transparent 0,
+                        transparent calc(100% / 19 - 1px),
+                        #ddd calc(100% / 19 - 1px),
+                        #ddd calc(100% / 19)
+                    );
+            }
+
+            .shift-bar{
+                position: absolute;
+                top: 6px;
+                height: 30px;
+                border-radius: 5px;
+                background: #3237dc;
+                color: white;
+                text-align: center;
+                line-height: 30px;
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+            }
+
+            .break-bar {
+                position: absolute;
+                top: 6px;
+                height: 30px;
+                background: #ffdd57;
+                opacity: 0.9;
+            }
+
+            .time-header {
+                display: flex;
+                width: 100%;
+                font-size:12px;
+            }
+
+            .time-header span {
+                flex: 1 1 0;
+                min-width: 0;
+                white-space: nowrap;
+                text-align: left;
+            }
+
+            .shift-table thead th:nth-child(2) {
+                padding: 0;
+            }
+            .shift-container::-webkit-scrollbar {
+                height: 14px;
+            }
+
+            .shift-container::-webkit-scrollbar-track {
+                background: #eee;
+            }
+
+            .shift-container::-webkit-scrollbar-thumb {
+                background: #888;
+                border-radius: 7px;
+            }
+
+        </style>
+    </head>
+
+<body>
+
+    <section class="hero is-info">
+        <div class="hero-body">
+            <h1 class="title">シフト管理画面</h1>
+            <p class="subtitle">スタッフのシフトを確認・編集できます。</p>
+        </div>
+    </section>
+
+<div class="mt-4">
+    <a href="{{ url_for('admin_page') }}" class="button is-light">
+        管理者ページへ戻る
+    </a>
+</div>
+
+<div class="shift-container" tabindex="0" aria-label="シフト表（横スクロール可能）">
+    <table class="shift-table">
+        <thead>
+            <tr>
+                <th class="staff-name">職員名</th>
+                <th>
+                    <div class="time-header" id="time-header"></div>
+                </th>
+            </tr>
+        </thead>
+
+        <tbody id="shift-body"></tbody>
+        
+    </table>
+</div>
+
+    <script>
+        // 仮の勤務データ
+        const shifts = [
+            {
+                name: "スタッフA",
+                start: 8,
+                end: 17,
+                breakStart: 12,
+                breakEnd: 13
+            },
+            {
+                name: "スタッフB",
+                start: 9,
+                end: 15,
+                breakStart: 12,
+                breakEnd: 13
+            },
+            {
+                name: "スタッフC",
+                start: 12,
+                end: 20,
+                breakStart: 16,
+                breakEnd: 17
+            },
+            {
+                name: "スタッフD",
+                start: 7,
+                end: 12,
+                breakStart: null,
+                breakEnd: null
+            }
+        ];
+
+        const START_HOUR = 7; // 開始時間
+        const END_HOUR = 26; // 終了時間
+        const TOTAL_HOURS = END_HOUR - START_HOUR; // 総時間数
+
+        //　時刻の目盛りの生成
+        const header = document.getElementById("time-header");
+        for (let h = START_HOUR; h < END_HOUR; h++) {
+            const span = document.createElement("span");
+            span.textContent = `${h}:00`;
+            header.appendChild(span);
+        }
+
+        // シフトの行を生成
+        const tbody = document.getElementById("shift-body");
+        shifts.forEach(shift => {
+            const row = document.createElement("tr");
+
+            const nameCell = document.createElement("td");
+            nameCell.className = "staff-name";
+            nameCell.textContent = shift.name;
+
+            const timelineCell = document.createElement("td");
+            timelineCell.style.padding = "0";
+
+            const timeline = document.createElement("div");
+            timeline.className = "timeline";
+
+            // 勤務時間のバーを生成
+            const bar = document.createElement("div");
+            bar.className = "shift-bar";
+
+            bar.style.left = ((shift.start - START_HOUR) / TOTAL_HOURS * 100) + "%";
+            bar.style.width = ((shift.end - shift.start) / TOTAL_HOURS * 100) + "%";
+            bar.textContent = `${shift.start}:00 - ${shift.end}:00`;
+
+            timeline.appendChild(bar);
+
+            // 休憩時間のバーを生成
+            if (shift.breakStart !== null && shift.breakEnd !== null) {
+                const breakBar = document.createElement("div");
+                breakBar.className = "break-bar";
+                breakBar.style.left = ((shift.breakStart - START_HOUR) / TOTAL_HOURS * 100) + "%";
+                breakBar.style.width = ((shift.breakEnd - shift.breakStart) / TOTAL_HOURS * 100) + "%";
+                timeline.appendChild(breakBar);
+            }
+
+            timelineCell.appendChild(timeline);
+
+            row.appendChild(nameCell);
+            row.appendChild(timelineCell);
+
+            tbody.appendChild(row);
+        });
+    </script>
+</body>
+</html>
