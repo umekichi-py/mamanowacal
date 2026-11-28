@@ -12,6 +12,12 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.enums import TA_LEFT
 import io
+from dotenv import load_dotenv
+#環境変数の読み込み
+load_dotenv(
+    os.path.join(os.path.dirname(__file__), ".env"),
+    override=False
+)
 from user_repository import UserRepository
 from calendar_repository import CalendarRepository
 
