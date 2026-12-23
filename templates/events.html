@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/bulma@1.0.2/css/bulma.min.css">
+
+    <title>行事管理画面</title>
+
+    <style>
+        body {
+            padding: 20px;
+        }
+
+        .event-table-container {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .event-table {
+            width: 100%;
+            min-width: 650px;
+        }
+
+        .event-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .event-description {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .modal-card {
+            max-width: calc(100vw - 32px);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ヘッダー -->
+    <section class="hero is-info">
+        <div class="hero-body">
+            <h1 class="title">行事管理画面</h1>
+            <p class="subtitle">
+                すべてのカレンダーに表示する行事を管理します。
+            </p>
+        </div>
+    </section>
+
+    <!-- 戻るボタン -->
+    <div class="mt-4 mb-4">
+        <a href="{{ url_for('admin_page') }}"
+           class="button is-light">
+            管理者ページへ戻る
+        </a>
+    </div>
+
+    <!-- 処理結果のメッセージ -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="notification is-{{ category }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endwith %}
+
+    <!-- 新規行事登録 -->
+    <div class="box">
+
+        <h2 class="title is-4">新規行事登録</h2>
+
+        <form method="POST"
+              action="{{ url_for('add_event') }}">
+
+            <div class="field">
+                <label class="label">開催日</label>
+                <div class="control">
+                    <input class="input"
+                           type="date"
+                           name="event_date"
+                           required>
+                </div>
+            </div>
+
+            <div class="field">
+                <label class="label">行事名</label>
+                <div class="control">
+                    <input class="input"
+                           type="text"
+                           name="title"
+                           placeholder="例：クリスマス会"
+                           required>
+                </div>
+            </div>
+
+            <div class="field">
+                <label class="label">備考（任意）</label>
+                <div class="control">
+                    <textarea class="textarea"
+                              name="description"
+                              rows="3"
+                              placeholder="開催時刻や連絡事項など"></textarea>
+                </div>
+            </div>
+
+            <div class="field">
+                <label class="label">表示対象</label>
+                <div class="control">
+                    <div class="select is-fullwidth">
+                        <select name="target" required>
+                            <option value="all">すべてのカレンダー</option>
+                            <option value="staff">職員用のみ</option>
+                            <option value="child">子ども預け希望のみ</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit"
+                    class="button is-info">
+                行事を登録する
+            </button>
+
+        </form>
+    </div>
+
+    <!-- 登録済み行事一覧 -->
+    <div class="box">
+
+        <h2 class="title is-4">登録済みの行事</h2>
+
+        {% if events %}
+
+        <div class="event-table-container">
+
+            <table class="table is-fullwidth is-striped event-table">
+
+                <thead>
+                    <tr>
+                        <th>開催日</th>
+                        <th>行事名</th>
+                        <th>備考</th>
+                        <th>表示対象</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for event in events %}
+
+                    <tr>
+
+                        <td>{{ event.event_date }}</td>
+
+                        <td>{{ event.title }}</td>
+
+                        <td class="event-description">{{ event.description or '' }}</td>
+
+                        <td>
+                            {% if event.target == "staff" %}
+                                <span class="tag is-info is-light">
+                                    職員用のみ
+                                </span>
+                            {% elif event.target == "child" %}
+                                <span class="tag is-success is-light">
+                                    子ども預け希望のみ
+                                </span>
+                            {% else %}
+                                <span class="tag is-light">
+                                    すべて
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <div class="event-actions">
+
+                                <button type="button"
+                                        class="button is-warning is-small"
+                                        onclick="openEditModal('{{ event.id }}')">
+                                    編集
+                                </button>
+
+                                <form method="POST"
+                                      action="{{ url_for('delete_event', event_id=event.id) }}"
+                                      onsubmit="return confirm('この行事を削除しますか？');">
+
+                                    <button type="submit"
+                                            class="button is-danger is-small">
+                                        削除
+                                    </button>
+
+                                </form>
+
+                            </div>
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+            <p class="has-text-grey">
+                登録されている行事はありません。
+            </p>
+
+        {% endif %}
+
+    </div>
+
+    <!-- 行事編集用モーダル -->
+    {% for event in events %}
+
+    <div class="modal" id="edit-modal-{{ event.id }}">
+
+        <div class="modal-background"
+             onclick="closeEditModal('{{ event.id }}')">
+        </div>
+
+        <div class="modal-card">
+
+            <header class="modal-card-head">
+
+                <p class="modal-card-title">行事の編集</p>
+
+                <button type="button"
+                        class="delete"
+                        aria-label="閉じる"
+                        onclick="closeEditModal('{{ event.id }}')">
+                </button>
+
+            </header>
+
+            <form method="POST"
+                  action="{{ url_for('edit_event', event_id=event.id) }}">
+
+                <section class="modal-card-body">
+
+                    <div class="field">
+                        <label class="label">開催日</label>
+                        <input class="input"
+                               type="date"
+                               name="event_date"
+                               value="{{ event.event_date }}"
+                               required>
+                    </div>
+
+                    <div class="field">
+                        <label class="label">行事名</label>
+                        <input class="input"
+                               type="text"
+                               name="title"
+                               value="{{ event.title }}"
+                               required>
+                    </div>
+
+                    <div class="field">
+                        <label class="label">備考</label>
+                        <textarea class="textarea"
+                                  name="description"
+                                  rows="3">{{ event.description or '' }}</textarea>
+                    </div>
+
+                    <div class="field">
+                        <label class="label">表示対象</label>
+                        <div class="control">
+                            <div class="select is-fullwidth">
+                                <select name="target" required>
+
+                                    <option value="all"
+                                        {% if event.target == "all" %}selected{% endif %}>
+                                        すべてのカレンダー
+                                    </option>
+
+                                    <option value="staff"
+                                        {% if event.target == "staff" %}selected{% endif %}>
+                                        職員用のみ
+                                    </option>
+
+                                    <option value="child"
+                                        {% if event.target == "child" %}selected{% endif %}>
+                                        子ども預け希望のみ
+                                    </option>
+
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                </section>
+
+                <footer class="modal-card-foot">
+
+                    <button type="submit"
+                            class="button is-success">
+                        保存する
+                    </button>
+
+                    <button type="button"
+                            class="button"
+                            onclick="closeEditModal('{{ event.id }}')">
+                        キャンセル
+                    </button>
+
+                </footer>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    {% endfor %}
+
+    <!-- JavaScript -->
+    <script>
+
+        function openEditModal(eventId) {
+
+            document
+                .getElementById("edit-modal-" + eventId)
+                .classList.add("is-active");
+
+        }
+
+        function closeEditModal(eventId) {
+
+            document
+                .getElementById("edit-modal-" + eventId)
+                .classList.remove("is-active");
+
+        }
+
+    </script>
+
+</body>
+
+</html>

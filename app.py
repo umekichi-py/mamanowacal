@@ -12,11 +12,19 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.enums import TA_LEFT
 import io
+from dotenv import load_dotenv
+#環境変数の読み込み
+load_dotenv(
+    os.path.join(os.path.dirname(__file__), ".env"),
+    override=False
+)
 from user_repository import UserRepository
 from calendar_repository import CalendarRepository
+from event_repository import EventRepository
 
 repo = UserRepository()
 calendar_repo = CalendarRepository()
+event_repo = EventRepository()
 
 font_path = os.path.join(os.path.dirname(__file__), "fonts", "NotoSansJP-Regular.ttf")
 if os.path.exists(font_path):
@@ -55,6 +63,31 @@ def init_admin():
 #イベントファイル読み込みの共通関数
 def load_events(username, mode):
     return calendar_repo.get_all_events(username, mode)
+
+def load_shared_events(year, month, mode):
+    days = calendar.monthrange(year, month)[1]
+
+    start_date = f"{year}-{month:02d}-01"
+    end_date = f"{year}-{month:02d}-{days:02d}"
+
+    records = event_repo.get_events_by_period(start_date, end_date)
+
+    shared_events = {}
+
+    for event in records:
+        target = event.get("target", "all")
+
+        # 表示対象による絞り込み
+        if target == "staff" and mode not in ("holiday", "workday"):
+            continue
+
+        if target == "child" and mode != "childday":
+            continue
+
+        date = event["event_date"]
+        shared_events.setdefault(date, []).append(event)
+
+    return shared_events
 
 def load_users():
     return repo.get_all_users()
@@ -748,6 +781,10 @@ def index_get(mode):
         
     year = int(request.args.get("year", default_year))
     month = int(request.args.get("month", default_month))
+   
+    #表示する月の共通行事を取得
+    shared_events = load_shared_events(year, month, mode)
+
     #入力月の前月を求める
     if month == 1:
         deadline_year = year - 1
@@ -780,6 +817,7 @@ def index_get(mode):
                            weeknames=list("日月火水木金土"),
                            year=year, month=month,
                            weeks=weeks, events=events,
+                           shared_events=shared_events,
                            next_link=next_link, prev_link=prev_link,
                            title=title, hero_color=hero_color,
                            tag_color=tag_color, event_bg=event_bg,
@@ -869,6 +907,121 @@ def index_post(mode):
         comment
     )
     return redirect(url_for("index_get", mode=mode, year=year, month=month))
+
+#行事管理画面
+@app.route("/admin/events", methods=["GET"])
+def admin_events():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    
+    if session.get("role") != "admin":
+        flash("管理者のみアクセスできます。", "warning")
+        return redirect(url_for("home"))
+    
+    events = event_repo.get_all_events()
+
+    return render_template(
+        "events.html",
+        events=events
+    )
+
+#行事新規登録
+@app.route("/admin/events/add", methods=["POST"])
+def add_event():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    
+    if session.get("role") != "admin":
+        flash("管理者のみアクセスできます。", "warning")
+        return redirect(url_for("home"))
+    
+    event_date = request.form.get("event_date", "").strip()
+    title = request.form.get("title", "").strip()
+    description = request.form.get("description", "").strip()
+    target = request.form.get("target", "all").strip()
+
+    if target not in ("all", "staff", "child"):
+        flash("対象が不正です。", "warning")
+        return redirect(url_for("admin_events"))
+
+    if not event_date or not title:
+        flash("日付とタイトルは必須です。", "warning")
+        return redirect(url_for("admin_events"))
+
+    try:
+        datetime.strptime(event_date, "%Y-%m-%d")
+    except ValueError:
+        flash("開催日が正しくありません。", "warning")
+        return redirect(url_for("admin_events"))
+
+    event_repo.add_event(
+        event_date, 
+        title, 
+        description,
+        target
+    )
+    flash("行事を追加しました。", "success")
+    return redirect(url_for("admin_events"))
+
+#行事編集
+@app.route("/admin/events/edit/<int:event_id>", methods=["POST"])
+def edit_event(event_id):
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("role") != "admin":
+        flash("管理者のみアクセスできます。", "warning")
+        return redirect(url_for("home"))
+
+    event_date = request.form.get("event_date", "").strip()
+    title = request.form.get("title", "").strip()
+    description = request.form.get("description", "").strip()
+    target = request.form.get("target", "all").strip()
+
+    if target not in ("all", "staff", "child"):
+        flash("対象が不正です。", "warning")
+        return redirect(url_for("admin_events"))
+
+    if not event_date or not title:
+        flash("日付とタイトルは必須です。", "warning")
+        return redirect(url_for("admin_events"))
+
+    try:
+        datetime.strptime(event_date, "%Y-%m-%d")
+    except ValueError:
+        flash("開催日が正しくありません。", "warning")
+        return redirect(url_for("admin_events"))
+
+    result = event_repo.update_event(
+        event_id,
+        event_date,
+        title,
+        description,
+        target
+    )
+
+    if result:
+        flash("行事を更新しました。", "success")
+    else:
+        flash("対象の行事が見つかりません。", "warning")
+    return redirect(url_for("admin_events"))
+
+#行事削除
+@app.route("/admin/events/delete/<int:event_id>", methods=["POST"])
+def delete_event(event_id):
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("role") != "admin":
+        flash("管理者のみアクセスできます。", "warning")
+        return redirect(url_for("home"))
+
+    result = event_repo.delete_event(event_id)
+    if result:
+        flash("行事を削除しました。", "success")
+    else:
+        flash("対象の行事が見つかりません。", "warning")
+    return redirect(url_for("admin_events"))
 
 if __name__ == "__main__":
     app.run(debug=True)

@@ -1,0 +1,5 @@
+# 環境変数・秘密鍵
+.env
+__pycache__/
+*.pyc
+.flask_pdf/
