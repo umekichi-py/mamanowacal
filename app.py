@@ -1,4 +1,5 @@
 import os, calendar, re
+import click
 from datetime import datetime
 from flask import Flask, request, render_template, redirect, url_for, session, flash, send_file
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -37,28 +38,6 @@ else:
         PDF_JP_FONT = 'MSGOTHIC'
     else:
         PDF_JP_FONT = 'Helvetica'
-
-#admin作成
-def init_admin():
-
-    if repo.get_user("admin") is None:
-
-        repo.create_user(
-            username="admin",
-            password=generate_password_hash("mamanowa"),
-            role="admin"
-        )
-'''
-    users = load_users()
-
-    if "admin" not in users:
-        users["admin"] = {
-            "password": generate_password_hash("admin123"),
-            "role": "admin"
-        }
-        save_users(users)
-        print("管理者アカウント作成:admin / admin123")
-'''
 
 #イベントファイル読み込みの共通関数
 def load_events(username, mode):
@@ -140,7 +119,37 @@ def get_display_name(username, user, mode):
 
 app: Flask = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24))
-init_admin()
+
+@app.cli.command("create-admin")
+@click.option("--username", prompt="管理者ユーザー名")
+@click.password_option()
+def create_admin(username, password):
+    """管理者アカウントを手動で作成する。"""
+
+    username = username.strip()
+
+    if not username:
+        raise click.ClickException(
+            "ユーザー名を入力してください。"
+        )
+
+    if len(password) < 12:
+        raise click.ClickException(
+            "パスワードは12文字以上にしてください。"
+        )
+
+    if repo.get_user(username) is not None:
+        raise click.ClickException(
+            "このユーザー名は既に使用されています。"
+        )
+
+    repo.create_user(
+        username=username,
+        password=generate_password_hash(password),
+        role="admin"
+    )
+
+    click.echo("管理者アカウントを作成しました。")
 
 @app.context_processor
 def inject_environment():
